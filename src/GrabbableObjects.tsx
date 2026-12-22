@@ -17,8 +17,6 @@ export const FLOOR_Y = -1.4
 
 /** How close a pinch must be to an object's centre to grab it. */
 const GRAB_RADIUS = 0.6
-/** Extra reach per unit of object speed, so moving objects can be caught. */
-const CATCH_REACH = 0.06
 const MAX_REACH = 1.1
 /** A pinch can still catch this long after closing. After that it is just a closed hand. */
 const CATCH_WINDOW_MS = 300
@@ -39,8 +37,17 @@ const MAX_SPAWN_X = 2.7
 /** Higher follows the hand more tightly; lower hides more tracking jitter. */
 const FOLLOW_SPEED = 18
 const MAX_FOLLOW_SPEED = 25
-/** Fast enough to throw above the view, slow enough to come back down promptly. */
-const MAX_THROW_SPEED = 9
+
+export interface Tuning {
+  /** Downward acceleration, in world units per second squared. */
+  gravity: number
+  /** Fast enough to throw above the view, slow enough to come back down promptly. */
+  maxThrowSpeed: number
+  /** Extra reach per unit of object speed, so moving objects can be caught. */
+  catchReach: number
+}
+
+export const DEFAULT_TUNING: Tuning = { gravity: 9.81, maxThrowSpeed: 9, catchReach: 0.06 }
 
 interface Item {
   id: number
@@ -63,9 +70,16 @@ interface Props {
   pinches: PinchTracker
   mouth: Mouth
   detectObjects: boolean
+  tuning?: Tuning
 }
 
-export function GrabbableObjects({ tracker, pinches, mouth, detectObjects }: Props) {
+export function GrabbableObjects({
+  tracker,
+  pinches,
+  mouth,
+  detectObjects,
+  tuning = DEFAULT_TUNING,
+}: Props) {
   const [items, setItems] = useState(STARTING_ITEMS)
   const nextId = useRef(STARTING_ITEMS.length)
 
@@ -95,7 +109,7 @@ export function GrabbableObjects({ tracker, pinches, mouth, detectObjects }: Pro
           }
         />
       )}
-      <Physics>
+      <Physics gravity={[0, -tuning.gravity, 0]}>
         {/* Floor and side walls. The walls are tall so high throws come back down in reach. */}
         <CuboidCollider args={[20, 1, 5]} position={[0, FLOOR_Y - 1, 0]} />
         <CuboidCollider args={[1, 20, 5]} position={[-4.2, 0, 0]} />
@@ -104,6 +118,7 @@ export function GrabbableObjects({ tracker, pinches, mouth, detectObjects }: Pro
           items={items}
           pinches={pinches}
           mouth={mouth}
+          tuning={tuning}
           onEaten={(id) => setItems((current) => current.filter((item) => item.id !== id))}
           onRespawn={add}
         />
@@ -116,11 +131,12 @@ interface BodiesProps {
   items: Item[]
   pinches: PinchTracker
   mouth: Mouth
+  tuning: Tuning
   onEaten: (id: number) => void
   onRespawn: (item: Item) => void
 }
 
-function Bodies({ items, pinches, mouth, onEaten, onRespawn }: BodiesProps) {
+function Bodies({ items, pinches, mouth, tuning, onEaten, onRespawn }: BodiesProps) {
   const bodies = useRef(new Map<number, RapierRigidBody>())
   const visuals = useRef(new Map<number, THREE.Group>())
   const grabs = useRef(new Map<Pinch, RapierRigidBody>())
@@ -188,7 +204,7 @@ function Bodies({ items, pinches, mouth, onEaten, onRespawn }: BodiesProps) {
       grabs.current.delete(pinch)
       body.setGravityScale(1, true)
       // A lost hand was probably moving too fast to see, so let the object fly on.
-      if (!lost) throwBody(body, pinch)
+      if (!lost) throwBody(body, pinch, tuning.maxThrowSpeed)
     }
 
     const held = new Set(grabs.current.values())
@@ -197,7 +213,11 @@ function Bodies({ items, pinches, mouth, onEaten, onRespawn }: BodiesProps) {
     for (const pinch of pinches.hands) {
       let body = grabs.current.get(pinch)
       if (!body) {
-        const nearest = nearestInReach(pinch, available.filter((candidate) => !held.has(candidate)))
+        const nearest = nearestInReach(
+          pinch,
+          available.filter((candidate) => !held.has(candidate)),
+          tuning.catchReach,
+        )
         if (!nearest) continue
         if (!pinch.active) {
           hovered.add(nearest)
@@ -270,7 +290,7 @@ const Body = memo(function Body({ item, bodies, visuals }: BodyProps) {
       canSleep={false}
       ccd
     >
-      <group ref={visual}>{MODELS[model].content}</group>
+      <group ref={visual} name={model}>{MODELS[model].content}</group>
     </RigidBody>
   )
 })
@@ -281,8 +301,8 @@ function setGlow(visual: THREE.Group | undefined, intensity: number) {
   })
 }
 
-function throwBody(body: RapierRigidBody, pinch: Pinch) {
-  const velocity = limit(pinch.vx, pinch.vy, MAX_THROW_SPEED)
+function throwBody(body: RapierRigidBody, pinch: Pinch, maxSpeed: number) {
+  const velocity = limit(pinch.vx, pinch.vy, maxSpeed)
   body.setLinvel(velocity, true)
   body.setAngvel({ x: -velocity.y * 0.4, y: 0, z: -velocity.x * 0.4 }, true)
 }
@@ -292,14 +312,14 @@ function limit(x: number, y: number, max: number) {
   return { x: x * scale, y: y * scale, z: 0 }
 }
 
-function nearestInReach(pinch: Pinch, bodies: RapierRigidBody[]) {
+function nearestInReach(pinch: Pinch, bodies: RapierRigidBody[], catchReach: number) {
   let nearest: RapierRigidBody | null = null
   let nearestDistance = Infinity
   for (const body of bodies) {
     const position = body.translation()
     const velocity = body.linvel()
     const speed = Math.hypot(velocity.x, velocity.y)
-    const reach = Math.min(GRAB_RADIUS + speed * CATCH_REACH, MAX_REACH)
+    const reach = Math.min(GRAB_RADIUS + speed * catchReach, MAX_REACH)
     const distance = Math.hypot(position.x - pinch.x, position.y - pinch.y)
     if (distance < reach && distance < nearestDistance) {
       nearest = body
