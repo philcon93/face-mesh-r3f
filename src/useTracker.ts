@@ -1,5 +1,11 @@
-import { FaceLandmarker, FilesetResolver, HandLandmarker } from '@mediapipe/tasks-vision'
+import {
+  FaceLandmarker,
+  FilesetResolver,
+  HandLandmarker,
+  ObjectDetector,
+} from '@mediapipe/tasks-vision'
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { DETECTABLE } from './models'
 
 export const MAX_FACES = 1
 export const MAX_HANDS = 2
@@ -8,6 +14,7 @@ export interface Tracker {
   video: HTMLVideoElement
   face: FaceLandmarker
   hands: HandLandmarker
+  objects: ObjectDetector
   stop: () => void
 }
 
@@ -53,6 +60,7 @@ async function createTracker(): Promise<Tracker> {
     const face = await FaceLandmarker.createFromOptions(fileset, {
       ...modelOptions('face_landmarker.task'),
       numFaces: MAX_FACES,
+      outputFaceBlendshapes: true,
     })
     cleanups.push(() => face.close())
 
@@ -62,7 +70,14 @@ async function createTracker(): Promise<Tracker> {
     })
     cleanups.push(() => hands.close())
 
-    return { video, face, hands, stop }
+    const objects = await ObjectDetector.createFromOptions(fileset, {
+      ...modelOptions('efficientdet_lite0.tflite'),
+      categoryAllowlist: Object.keys(DETECTABLE),
+      scoreThreshold: 0.4,
+    })
+    cleanups.push(() => objects.close())
+
+    return { video, face, hands, objects, stop }
   } catch (error) {
     stop()
     throw error

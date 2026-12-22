@@ -3,12 +3,15 @@ import {
   Physics,
   type RapierRigidBody,
   RigidBody,
-  type RigidBodyAutoCollider,
   useBeforePhysicsStep,
 } from '@react-three/rapier'
-import { type ReactNode, useRef } from 'react'
-import type * as THREE from 'three'
+import { memo, type RefObject, useEffect, useRef, useState } from 'react'
+import * as THREE from 'three'
+import { MODELS, type ModelName } from './models'
+import type { Mouth } from './Mouth'
+import { ObjectSpawner } from './ObjectSpawner'
 import type { Pinch, PinchTracker } from './PinchTracker'
+import type { Tracker } from './useTracker'
 
 export const FLOOR_Y = -1.4
 
@@ -20,72 +23,166 @@ const MAX_REACH = 1.1
 /** A pinch can still catch this long after closing. After that it is just a closed hand. */
 const CATCH_WINDOW_MS = 300
 
+/** How close an object must be to an open mouth to be eaten. */
+const EAT_RADIUS = 0.6
+const EAT_DURATION_MS = 300
+/** The starting objects come back this long after being eaten. */
+const RESPAWN_AFTER_MS = 3000
+
+/** Oldest spawned objects are removed beyond this, to keep the scene manageable. */
+const MAX_SPAWNED = 8
+
 /** Slightly behind the hands, so fingers stay visible in front of the objects. */
 const DEPTH = -0.35
+/** Spawn within the side walls. */
+const MAX_SPAWN_X = 2.7
 /** Higher follows the hand more tightly; lower hides more tracking jitter. */
 const FOLLOW_SPEED = 18
 const MAX_FOLLOW_SPEED = 25
 /** Fast enough to throw above the view, slow enough to come back down promptly. */
 const MAX_THROW_SPEED = 9
 
-interface ObjectConfig {
-  position: [number, number]
-  color: string
-  collider: RigidBodyAutoCollider
-  geometry: ReactNode
+interface Item {
+  id: number
+  model: ModelName
+  x: number
+  y: number
+  /** Seen on the webcam, rather than one of the starting objects. */
+  spawned: boolean
 }
 
-const OBJECTS: ObjectConfig[] = [
-  {
-    position: [-2.3, 0.9],
-    color: '#ff5d8f',
-    collider: 'cuboid',
-    geometry: <boxGeometry args={[0.55, 0.55, 0.55]} />,
-  },
-  {
-    position: [-1.4, 0.4],
-    color: '#9b5de5',
-    collider: 'hull',
-    geometry: <icosahedronGeometry args={[0.4]} />,
-  },
-  {
-    position: [2.3, 0.9],
-    color: '#00bbf9',
-    collider: 'ball',
-    geometry: <sphereGeometry args={[0.35, 32, 32]} />,
-  },
-  {
-    position: [1.4, 0.4],
-    color: '#fee440',
-    collider: 'hull',
-    geometry: <torusGeometry args={[0.3, 0.12, 16, 40]} />,
-  },
+const STARTING_ITEMS: Item[] = [
+  { id: 0, model: 'box', x: -2.3, y: 0.9, spawned: false },
+  { id: 1, model: 'gem', x: -1.4, y: 0.4, spawned: false },
+  { id: 2, model: 'ball', x: 2.3, y: 0.9, spawned: false },
+  { id: 3, model: 'ring', x: 1.4, y: 0.4, spawned: false },
 ]
 
-export function GrabbableObjects({ pinches }: { pinches: PinchTracker }) {
+interface Props {
+  tracker: Tracker
+  pinches: PinchTracker
+  mouth: Mouth
+  detectObjects: boolean
+}
+
+export function GrabbableObjects({ tracker, pinches, mouth, detectObjects }: Props) {
+  const [items, setItems] = useState(STARTING_ITEMS)
+  const nextId = useRef(STARTING_ITEMS.length)
+
+  const add = (item: Omit<Item, 'id'>) => {
+    const id = nextId.current++
+    setItems((current) => {
+      const next = [...current, { ...item, id }]
+      const spawned = next.filter((other) => other.spawned)
+      return spawned.length > MAX_SPAWNED ? next.filter((other) => other !== spawned[0]) : next
+    })
+  }
+
   return (
-    <Physics>
+    <>
       <ambientLight intensity={0.8} />
       <directionalLight position={[3, 5, 4]} intensity={2} />
-      {/* Floor and side walls. The walls are tall so high throws come back down in reach. */}
-      <CuboidCollider args={[20, 1, 5]} position={[0, FLOOR_Y - 1, 0]} />
-      <CuboidCollider args={[1, 20, 5]} position={[-4.2, 0, 0]} />
-      <CuboidCollider args={[1, 20, 5]} position={[4.2, 0, 0]} />
-      <Bodies pinches={pinches} />
-    </Physics>
+      {detectObjects && (
+        <ObjectSpawner
+          tracker={tracker}
+          onSpawn={(model, x, y) =>
+            add({
+              model,
+              x: THREE.MathUtils.clamp(x, -MAX_SPAWN_X, MAX_SPAWN_X),
+              y: Math.max(y, FLOOR_Y + 0.6),
+              spawned: true,
+            })
+          }
+        />
+      )}
+      <Physics>
+        {/* Floor and side walls. The walls are tall so high throws come back down in reach. */}
+        <CuboidCollider args={[20, 1, 5]} position={[0, FLOOR_Y - 1, 0]} />
+        <CuboidCollider args={[1, 20, 5]} position={[-4.2, 0, 0]} />
+        <CuboidCollider args={[1, 20, 5]} position={[4.2, 0, 0]} />
+        <Bodies
+          items={items}
+          pinches={pinches}
+          mouth={mouth}
+          onEaten={(id) => setItems((current) => current.filter((item) => item.id !== id))}
+          onRespawn={add}
+        />
+      </Physics>
+    </>
   )
 }
 
-function Bodies({ pinches }: { pinches: PinchTracker }) {
-  const bodies = useRef<(RapierRigidBody | null)[]>([])
-  const materials = useRef<(THREE.MeshStandardMaterial | null)[]>([])
+interface BodiesProps {
+  items: Item[]
+  pinches: PinchTracker
+  mouth: Mouth
+  onEaten: (id: number) => void
+  onRespawn: (item: Item) => void
+}
+
+function Bodies({ items, pinches, mouth, onEaten, onRespawn }: BodiesProps) {
+  const bodies = useRef(new Map<number, RapierRigidBody>())
+  const visuals = useRef(new Map<number, THREE.Group>())
   const grabs = useRef(new Map<Pinch, RapierRigidBody>())
+  /** When each object being eaten was bitten. */
+  const bites = useRef(new Map<number, number>())
+  const respawns = useRef<{ item: Item; at: number }[]>([])
 
   useBeforePhysicsStep(() => {
     const now = performance.now()
-    const all = bodies.current.filter((body) => body !== null)
+    eat(now)
+    grab(now)
+
+    const due = respawns.current.filter(({ at }) => at <= now)
+    if (due.length > 0) {
+      respawns.current = respawns.current.filter(({ at }) => at > now)
+      due.forEach(({ item }) => onRespawn(item))
+    }
+  })
+
+  function eat(now: number) {
+    for (const item of items) {
+      const body = bodies.current.get(item.id)
+      if (!body) continue
+      const { x, y } = body.translation()
+
+      let bittenAt = bites.current.get(item.id)
+      if (bittenAt === undefined) {
+        if (!mouth.open || Math.hypot(mouth.x - x, mouth.y - y) > EAT_RADIUS) continue
+        bittenAt = now
+        bites.current.set(item.id, now)
+        // Take it from the hand holding it, and stop it bumping into things.
+        for (const [pinch, held] of grabs.current) {
+          if (held === body) grabs.current.delete(pinch)
+        }
+        for (let i = 0; i < body.numColliders(); i++) body.collider(i).setSensor(true)
+        body.setGravityScale(0, true)
+      }
+
+      const progress = (now - bittenAt) / EAT_DURATION_MS
+      if (progress >= 1) {
+        bodies.current.delete(item.id)
+        bites.current.delete(item.id)
+        onEaten(item.id)
+        if (!item.spawned) respawns.current.push({ item, at: now + RESPAWN_AFTER_MS })
+        continue
+      }
+      body.setLinvel(limit((mouth.x - x) * 15, (mouth.y - y) * 15, MAX_FOLLOW_SPEED), true)
+      visuals.current.get(item.id)?.scale.setScalar(1 - progress)
+    }
+  }
+
+  function grab(now: number) {
+    const available = [...bodies.current]
+      .filter(([id]) => !bites.current.has(id))
+      .map(([, body]) => body)
 
     for (const [pinch, body] of grabs.current) {
+      if (!available.includes(body)) {
+        // Removed from the scene while held.
+        grabs.current.delete(pinch)
+        continue
+      }
       const lost = !pinches.hands.includes(pinch)
       if (pinch.active && !lost) continue
       grabs.current.delete(pinch)
@@ -100,7 +197,7 @@ function Bodies({ pinches }: { pinches: PinchTracker }) {
     for (const pinch of pinches.hands) {
       let body = grabs.current.get(pinch)
       if (!body) {
-        const nearest = nearestInReach(pinch, all.filter((candidate) => !held.has(candidate)))
+        const nearest = nearestInReach(pinch, available.filter((candidate) => !held.has(candidate)))
         if (!nearest) continue
         if (!pinch.active) {
           hovered.add(nearest)
@@ -123,21 +220,48 @@ function Bodies({ pinches }: { pinches: PinchTracker }) {
       )
     }
 
-    bodies.current.forEach((body, i) => {
-      const material = materials.current[i]
-      if (!body || !material) return
-      material.emissiveIntensity = held.has(body) ? 0.6 : hovered.has(body) ? 0.3 : 0
-    })
-  })
+    for (const [id, body] of bodies.current) {
+      setGlow(visuals.current.get(id), held.has(body) ? 0.6 : hovered.has(body) ? 0.3 : 0)
+    }
+  }
 
-  return OBJECTS.map(({ position, color, collider, geometry }, i) => (
+  return items.map((item) => (
+    <Body key={item.id} item={item} bodies={bodies} visuals={visuals} />
+  ))
+}
+
+interface BodyProps {
+  item: Item
+  bodies: RefObject<Map<number, RapierRigidBody>>
+  visuals: RefObject<Map<number, THREE.Group>>
+}
+
+/**
+ * Memoised so adding or removing one object leaves the others' physics alone.
+ * Registers in an effect because RigidBody never clears a callback ref, and
+ * touching a removed body crashes the physics engine.
+ */
+const Body = memo(function Body({ item, bodies, visuals }: BodyProps) {
+  const body = useRef<RapierRigidBody>(null)
+  const visual = useRef<THREE.Group>(null)
+  const { id, model, x, y } = item
+
+  useEffect(() => {
+    const allBodies = bodies.current
+    const allVisuals = visuals.current
+    if (body.current) allBodies.set(id, body.current)
+    if (visual.current) allVisuals.set(id, visual.current)
+    return () => {
+      allBodies.delete(id)
+      allVisuals.delete(id)
+    }
+  }, [id, bodies, visuals])
+
+  return (
     <RigidBody
-      key={color}
-      ref={(body) => {
-        bodies.current[i] = body
-      }}
-      position={[...position, DEPTH]}
-      colliders={collider}
+      ref={body}
+      position={[x, y, DEPTH]}
+      colliders={MODELS[model].collider}
       restitution={0.6}
       friction={0.8}
       angularDamping={0.5}
@@ -146,19 +270,15 @@ function Bodies({ pinches }: { pinches: PinchTracker }) {
       canSleep={false}
       ccd
     >
-      <mesh>
-        {geometry}
-        <meshStandardMaterial
-          ref={(material) => {
-            materials.current[i] = material
-          }}
-          color={color}
-          emissive={color}
-          emissiveIntensity={0}
-        />
-      </mesh>
+      <group ref={visual}>{MODELS[model].content}</group>
     </RigidBody>
-  ))
+  )
+})
+
+function setGlow(visual: THREE.Group | undefined, intensity: number) {
+  visual?.traverse((child) => {
+    if (child instanceof THREE.Mesh) child.material.emissiveIntensity = intensity
+  })
 }
 
 function throwBody(body: RapierRigidBody, pinch: Pinch) {

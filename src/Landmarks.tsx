@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 
 /** World-space height of the full video frame. */
-const FRAME_HEIGHT = 4
+export const FRAME_HEIGHT = 4
 
 export interface DisplayOptions {
   showPoints: boolean

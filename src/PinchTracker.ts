@@ -76,6 +76,10 @@ export class PinchTracker {
   hands: Pinch[] = []
   lastUpdate = 0
 
+  clear() {
+    this.hands = []
+  }
+
   update(positions: Float32Array, handCount: number, now: number) {
     this.lastUpdate = now
     const observations = Array.from({ length: handCount }, (_, i) => observe(positions, i))
