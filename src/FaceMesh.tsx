@@ -1,33 +1,32 @@
 import { FaceLandmarker } from '@mediapipe/tasks-vision'
 import { useEffect, useRef } from 'react'
 import { type DisplayOptions, Landmarks } from './Landmarks'
-import type { Mouth } from './Mouth'
+import { FACE_LANDMARKS, type Mouths } from './Mouths'
 import { MAX_FACES, type Tracker } from './useTracker'
 
 interface Props extends DisplayOptions {
   tracker: Tracker
-  mouth: Mouth
+  mouths: Mouths
 }
 
-export function FaceMesh({ tracker, mouth, ...display }: Props) {
-  const jawOpen = useRef(0)
+export function FaceMesh({ tracker, mouths, ...display }: Props) {
+  const jawOpen = useRef<number[]>([])
 
-  useEffect(() => () => mouth.lose(), [mouth])
+  useEffect(() => () => mouths.clear(), [mouths])
 
   return (
     <Landmarks
       video={tracker.video}
       detect={(video, time) => {
         const { faceLandmarks, faceBlendshapes } = tracker.face.detectForVideo(video, time)
-        jawOpen.current =
-          faceBlendshapes[0]?.categories.find((c) => c.categoryName === 'jawOpen')?.score ?? 0
+        jawOpen.current = faceLandmarks.map(
+          (_, face) =>
+            faceBlendshapes[face]?.categories.find((c) => c.categoryName === 'jawOpen')?.score ?? 0,
+        )
         return faceLandmarks
       }}
-      onDetect={(positions, count) => {
-        if (count > 0) mouth.update(positions, jawOpen.current)
-        else mouth.lose()
-      }}
-      landmarkCount={478}
+      onDetect={(positions) => mouths.update(positions, jawOpen.current)}
+      landmarkCount={FACE_LANDMARKS}
       maxObjects={MAX_FACES}
       connections={FaceLandmarker.FACE_LANDMARKS_TESSELATION}
       pointColor="#7df9e0"

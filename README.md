@@ -8,8 +8,8 @@ It started as a React Three Fiber take on [this article about face meshes in Thr
 
 ## What it can do
 
-- **Track your face and hands:** 478 points on your face and 21 on each hand, mirrored like a selfie camera.
-- **Grab and throw:** pinch your thumb and index finger over an object to pick it up. Let go mid-swing to throw it, and pinch again to catch it with either hand.
+- **Track faces and hands:** 478 points on each face and 21 on each hand, for up to two people, mirrored like a selfie camera.
+- **Grab and throw:** pinch your thumb and index finger over an object to pick it up. Let go mid-swing to throw it, and pinch again to catch it with any hand, including someone else's.
 - **Eat:** open your mouth near an object to eat it. The four starting objects come back after three seconds.
 - **Copy real things:** hold up a banana, apple, cup or bottle for about a second to drop a 3D version into the scene. Take it out of view and show it again for another.
 
@@ -30,6 +30,7 @@ Drag to orbit the scene and scroll to zoom. The panel in the top right has the r
 
 | Control | What it does |
 | --- | --- |
+| **people** | How many people to track. Choose 1 when playing alone to save work. |
 | **face**, **hands** | Turn tracking on or off. Off also stops that model running. |
 | **objects** | Show or hide the 3D objects |
 | **points**, **wireframe** | Choose how the meshes are drawn |
@@ -73,7 +74,7 @@ The webcam feeds three [MediaPipe](https://developers.google.com/mediapipe/solut
 | `src/Landmarks.tsx` | Runs a detector on each new frame and draws its points and lines |
 | `src/FaceMesh.tsx`, `src/HandMesh.tsx` | Set up `Landmarks` for faces and hands |
 | `src/PinchTracker.ts` | Follows each hand between frames and works out pinches and speed |
-| `src/Mouth.ts` | Tracks where the mouth is and whether it is open |
+| `src/Mouths.ts` | Tracks where each mouth is and whether it is open |
 | `src/ObjectSpawner.tsx` | Looks for real objects four times a second |
 | `src/GrabbableObjects.tsx` | Physics, grabbing, throwing and eating |
 | `src/models.tsx` | The 3D objects, and which real items create them |

@@ -37,7 +37,7 @@ function handLandmarks({ x, y, gap = OPEN }: FakeHand) {
  */
 export class FakeWebcam {
   hands: FakeHand[] = []
-  face: { x: number; y: number; jawOpen: number } | null = null
+  faces: { x: number; y: number; jawOpen: number }[] = []
   items: { label: string; x: number; y: number }[] = []
 
   readonly tracker = {
@@ -53,14 +53,14 @@ export class FakeWebcam {
     },
     hands: { detectForVideo: () => ({ landmarks: this.hands.map(handLandmarks) }) },
     face: {
-      detectForVideo: () => {
-        const { face } = this
-        if (!face) return { faceLandmarks: [], faceBlendshapes: [] }
-        return {
-          faceLandmarks: [Array.from({ length: 478 }, () => landmark(face.x, face.y))],
-          faceBlendshapes: [{ categories: [{ categoryName: 'jawOpen', score: face.jawOpen }] }],
-        }
-      },
+      detectForVideo: () => ({
+        faceLandmarks: this.faces.map(({ x, y }) =>
+          Array.from({ length: 478 }, () => landmark(x, y)),
+        ),
+        faceBlendshapes: this.faces.map(({ jawOpen }) => ({
+          categories: [{ categoryName: 'jawOpen', score: jawOpen }],
+        })),
+      }),
     },
     objects: {
       detectForVideo: () => ({

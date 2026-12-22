@@ -7,14 +7,18 @@ import {
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { DETECTABLE } from './models'
 
-export const MAX_FACES = 1
-export const MAX_HANDS = 2
+/** The most people tracked at once. Each one adds work to every webcam frame. */
+export const MAX_PEOPLE = 2
+export const MAX_FACES = MAX_PEOPLE
+export const MAX_HANDS = MAX_PEOPLE * 2
 
 export interface Tracker {
   video: HTMLVideoElement
   face: FaceLandmarker
   hands: HandLandmarker
   objects: ObjectDetector
+  /** Tracks fewer people, up to MAX_PEOPLE, to save work. */
+  setPeople: (people: number) => Promise<void>
   stop: () => void
 }
 
@@ -77,7 +81,12 @@ async function createTracker(): Promise<Tracker> {
     })
     cleanups.push(() => objects.close())
 
-    return { video, face, hands, objects, stop }
+    const setPeople = async (people: number) => {
+      await face.setOptions({ numFaces: people })
+      await hands.setOptions({ numHands: people * 2 })
+    }
+
+    return { video, face, hands, objects, setPeople, stop }
   } catch (error) {
     stop()
     throw error

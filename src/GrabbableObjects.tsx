@@ -8,7 +8,7 @@ import {
 import { memo, type RefObject, useEffect, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { MODELS, type ModelName } from './models'
-import type { Mouth } from './Mouth'
+import type { Mouths, Point } from './Mouths'
 import { ObjectSpawner } from './ObjectSpawner'
 import type { Pinch, PinchTracker } from './PinchTracker'
 import type { Tracker } from './useTracker'
@@ -24,6 +24,8 @@ const CATCH_WINDOW_MS = 300
 /** How close an object must be to an open mouth to be eaten. */
 const EAT_RADIUS = 0.6
 const EAT_DURATION_MS = 300
+/** How far a mouth can move between physics steps and still be the one eating. */
+const MOUTH_JUMP = 0.8
 /** The starting objects come back this long after being eaten. */
 const RESPAWN_AFTER_MS = 3000
 
@@ -68,7 +70,7 @@ const STARTING_ITEMS: Item[] = [
 interface Props {
   tracker: Tracker
   pinches: PinchTracker
-  mouth: Mouth
+  mouths: Mouths
   detectObjects: boolean
   tuning?: Tuning
 }
@@ -76,7 +78,7 @@ interface Props {
 export function GrabbableObjects({
   tracker,
   pinches,
-  mouth,
+  mouths,
   detectObjects,
   tuning = DEFAULT_TUNING,
 }: Props) {
@@ -117,7 +119,7 @@ export function GrabbableObjects({
         <Bodies
           items={items}
           pinches={pinches}
-          mouth={mouth}
+          mouths={mouths}
           tuning={tuning}
           onEaten={(id) => setItems((current) => current.filter((item) => item.id !== id))}
           onRespawn={add}
@@ -130,18 +132,18 @@ export function GrabbableObjects({
 interface BodiesProps {
   items: Item[]
   pinches: PinchTracker
-  mouth: Mouth
+  mouths: Mouths
   tuning: Tuning
   onEaten: (id: number) => void
   onRespawn: (item: Item) => void
 }
 
-function Bodies({ items, pinches, mouth, tuning, onEaten, onRespawn }: BodiesProps) {
+function Bodies({ items, pinches, mouths, tuning, onEaten, onRespawn }: BodiesProps) {
   const bodies = useRef(new Map<number, RapierRigidBody>())
   const visuals = useRef(new Map<number, THREE.Group>())
   const grabs = useRef(new Map<Pinch, RapierRigidBody>())
-  /** When each object being eaten was bitten. */
-  const bites = useRef(new Map<number, number>())
+  /** Objects being eaten: when they were bitten, and where that mouth is now. */
+  const bites = useRef(new Map<number, { startedAt: number; mouth: Point }>())
   const respawns = useRef<{ item: Item; at: number }[]>([])
 
   useBeforePhysicsStep(() => {
@@ -162,11 +164,12 @@ function Bodies({ items, pinches, mouth, tuning, onEaten, onRespawn }: BodiesPro
       if (!body) continue
       const { x, y } = body.translation()
 
-      let bittenAt = bites.current.get(item.id)
-      if (bittenAt === undefined) {
-        if (!mouth.open || Math.hypot(mouth.x - x, mouth.y - y) > EAT_RADIUS) continue
-        bittenAt = now
-        bites.current.set(item.id, now)
+      let bite = bites.current.get(item.id)
+      if (!bite) {
+        const mouth = mouths.nearest({ x, y }, EAT_RADIUS, { openOnly: true })
+        if (!mouth) continue
+        bite = { startedAt: now, mouth }
+        bites.current.set(item.id, bite)
         // Take it from the hand holding it, and stop it bumping into things.
         for (const [pinch, held] of grabs.current) {
           if (held === body) grabs.current.delete(pinch)
@@ -175,7 +178,7 @@ function Bodies({ items, pinches, mouth, tuning, onEaten, onRespawn }: BodiesPro
         body.setGravityScale(0, true)
       }
 
-      const progress = (now - bittenAt) / EAT_DURATION_MS
+      const progress = (now - bite.startedAt) / EAT_DURATION_MS
       if (progress >= 1) {
         bodies.current.delete(item.id)
         bites.current.delete(item.id)
@@ -183,7 +186,12 @@ function Bodies({ items, pinches, mouth, tuning, onEaten, onRespawn }: BodiesPro
         if (!item.spawned) respawns.current.push({ item, at: now + RESPAWN_AFTER_MS })
         continue
       }
-      body.setLinvel(limit((mouth.x - x) * 15, (mouth.y - y) * 15, MAX_FOLLOW_SPEED), true)
+      // Faces can change order between frames, so follow the mouth by position.
+      bite.mouth = mouths.nearest(bite.mouth, MOUTH_JUMP) ?? bite.mouth
+      body.setLinvel(
+        limit((bite.mouth.x - x) * 15, (bite.mouth.y - y) * 15, MAX_FOLLOW_SPEED),
+        true,
+      )
       visuals.current.get(item.id)?.scale.setScalar(1 - progress)
     }
   }

@@ -5,7 +5,7 @@ import { Suspense, useEffect, useState } from 'react'
 import { FaceMesh } from './FaceMesh'
 import { FLOOR_Y, GrabbableObjects } from './GrabbableObjects'
 import { HandMesh } from './HandMesh'
-import { Mouth } from './Mouth'
+import { Mouths } from './Mouths'
 import { PinchTracker } from './PinchTracker'
 import { useAppControls } from './useAppControls'
 import { useTracker } from './useTracker'
@@ -14,20 +14,24 @@ import { WebcamPreview } from './WebcamPreview'
 export function App() {
   const { state, start, stop } = useTracker()
   // Written by the face and hand trackers, read by the objects.
-  const [mouth] = useState(() => new Mouth())
+  const [mouths] = useState(() => new Mouths())
   const [pinches] = useState(() => new PinchTracker())
   const tracker = state.status === 'ready' ? state.tracker : null
   // Changing the key rebuilds the objects from scratch.
   const [resets, setResets] = useState(0)
-  const { show, tuning, detectObjects, mouthOpenScore } = useAppControls({
+  const { people, show, tuning, detectObjects, mouthOpenScore } = useAppControls({
     onReset: () => setResets((count) => count + 1),
     onStop: stop,
   })
   const display = { showPoints: show.points, showWireframe: show.wireframe }
 
   useEffect(() => {
-    mouth.openScore = mouthOpenScore
-  }, [mouth, mouthOpenScore])
+    mouths.openScore = mouthOpenScore
+  }, [mouths, mouthOpenScore])
+
+  useEffect(() => {
+    void tracker?.setPeople(people)
+  }, [tracker, people])
 
   return (
     <>
@@ -41,7 +45,7 @@ export function App() {
           fadeDistance={25}
         />
         {/* Unmounting a mesh also stops its detector running. */}
-        {tracker && show.face && <FaceMesh tracker={tracker} mouth={mouth} {...display} />}
+        {tracker && show.face && <FaceMesh tracker={tracker} mouths={mouths} {...display} />}
         {tracker && show.hands && <HandMesh tracker={tracker} pinches={pinches} {...display} />}
         {/* Suspends while the physics engine loads, without hiding the rest of the scene. */}
         <Suspense fallback={null}>
@@ -50,7 +54,7 @@ export function App() {
               key={resets}
               tracker={tracker}
               pinches={pinches}
-              mouth={mouth}
+              mouths={mouths}
               detectObjects={detectObjects}
               tuning={tuning}
             />

@@ -137,23 +137,23 @@ describe('eating', () => {
   it('eats only when the mouth is open and close enough', async () => {
     const { webcam, all, get } = await renderScene()
     const { x, y } = get('ball')
-    webcam.face = { x, y, jawOpen: 0.2 }
+    webcam.faces = [{ x, y, jawOpen: 0.2 }]
     await wait(500)
     expect(all('ball')).toHaveLength(1)
 
-    webcam.face = { x: 0, y: 0.8, jawOpen: 0.9 }
+    webcam.faces = [{ x: 0, y: 0.8, jawOpen: 0.9 }]
     await wait(500)
     expect(all('ball')).toHaveLength(1)
 
-    webcam.face = { x, y, jawOpen: 0.9 }
+    webcam.faces = [{ x, y, jawOpen: 0.9 }]
     await expect.poll(() => all('ball')).toHaveLength(0)
   })
 
   it('brings a starting object back, and it can be grabbed again', async () => {
     const { webcam, all, get, pickUp } = await renderScene()
-    webcam.face = { ...get('ball'), jawOpen: 0.9 }
+    webcam.faces = [{ ...get('ball'), jawOpen: 0.9 }]
     await expect.poll(() => all('ball')).toHaveLength(0)
-    webcam.face = null
+    webcam.faces = []
     await expect.poll(() => all('ball'), { timeout: 5000 }).toHaveLength(1)
     await wait(1500)
     await pickUp('ball')
@@ -163,9 +163,66 @@ describe('eating', () => {
   it('takes food from the hand holding it', async () => {
     const { webcam, all, pickUp } = await renderScene()
     await pickUp('box')
-    webcam.face = { x: 0, y: 0.8, jawOpen: 0.9 }
+    webcam.faces = [{ x: 0, y: 0.8, jawOpen: 0.9 }]
     await webcam.moveHand({ x: 0, y: 0.7 }, 700)
     await expect.poll(() => all('box')).toHaveLength(0)
+  })
+})
+
+describe('two people', () => {
+  it('holds an object in each of four hands', async () => {
+    const { webcam, get } = await renderScene()
+    const models = ['box', 'gem', 'ball', 'ring'] as const
+    const reach = models.map((model) => ({ x: get(model).x, y: get(model).y }))
+    webcam.hands = reach.map((at) => ({ ...at, gap: OPEN }))
+    await wait(150)
+    webcam.hands = reach.map((at) => ({ ...at, gap: PINCHED }))
+    await expect.poll(() => models.every((model) => get(model).held)).toBe(true)
+  })
+
+  it('lets the second person eat too', async () => {
+    const { webcam, all, get } = await renderScene()
+    const box = get('box')
+    const ball = get('ball')
+    webcam.faces = [
+      { x: box.x, y: box.y, jawOpen: 0.1 },
+      { x: ball.x, y: ball.y, jawOpen: 0.9 },
+    ]
+    await expect.poll(() => all('ball')).toHaveLength(0)
+    expect(all('box')).toHaveLength(1)
+  })
+
+  it('gives food to the nearest open mouth, even if the faces swap order', async () => {
+    const { webcam, all, get } = await renderScene()
+    const { x, y } = get('ball')
+    const near = { x: x - 0.4, y, jawOpen: 0.9 }
+    const far = { x: x + 0.55, y, jawOpen: 0.9 }
+    webcam.faces = [far, near]
+    await expect.poll(() => all('ball')[0]?.scale, { interval: 5 }).toBeLessThan(0.95)
+    webcam.faces = [near, far]
+    let last = x
+    while (all('ball').length > 0) {
+      last = get('ball').x
+      await wait(10)
+    }
+    expect(last).toBeCloseTo(near.x, 1)
+  })
+
+  it('passes an object from one person to the other', async () => {
+    const { webcam, get, pickUp } = await renderScene()
+    await pickUp('ball')
+    await webcam.moveHand({ x: 1, y: 0.9 }, 600)
+    await wait(300)
+    const giver = { x: 1, y: 0.9 }
+    const taker = { x: 0.7, y: 0.3 }
+    webcam.hands = [{ ...giver, gap: PINCHED }, { ...taker, gap: OPEN }]
+    await wait(150)
+    webcam.hands = [{ ...giver, gap: OPEN }, { ...taker, gap: OPEN }]
+    await expect.poll(() => get('ball').y, { interval: 5 }).toBeLessThan(0.75)
+    webcam.hands = [{ ...giver, gap: OPEN }, { ...taker, gap: PINCHED }]
+    await wait(600)
+    expect(get('ball').held).toBe(true)
+    expect(get('ball').y).toBeCloseTo(taker.y, 1)
   })
 })
 
@@ -214,7 +271,7 @@ describe('spawning', () => {
     await expect.poll(() => all('banana'), { timeout: 2500 }).toHaveLength(1)
     webcam.items = []
     await wait(1000)
-    webcam.face = { ...all('banana')[0], jawOpen: 0.9 }
+    webcam.faces = [{ ...all('banana')[0], jawOpen: 0.9 }]
     await expect.poll(() => all('banana')).toHaveLength(0)
     await wait(3500)
     expect(all('banana')).toHaveLength(0)

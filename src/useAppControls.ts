@@ -1,5 +1,6 @@
 import { button, useControls } from 'leva'
 import { DEFAULT_TUNING } from './GrabbableObjects'
+import { MAX_PEOPLE } from './useTracker'
 
 interface Actions {
   onReset: () => void
@@ -8,6 +9,10 @@ interface Actions {
 
 /** The Leva control panel. */
 export function useAppControls({ onReset, onStop }: Actions) {
+  const { people } = useControls({
+    people: { value: MAX_PEOPLE, min: 1, max: MAX_PEOPLE, step: 1 },
+  })
+
   const show = useControls('Show', {
     face: true,
     hands: true,
@@ -40,5 +45,5 @@ export function useAppControls({ onReset, onStop }: Actions) {
 
   useControls({ 'Stop webcam': button(onStop) })
 
-  return { show, tuning, detectObjects, mouthOpenScore }
+  return { people, show, tuning, detectObjects, mouthOpenScore }
 }

@@ -7,27 +7,27 @@ import { FaceMesh } from '../FaceMesh'
 import { GrabbableObjects, type Tuning } from '../GrabbableObjects'
 import { HandMesh } from '../HandMesh'
 import type { ModelName } from '../models'
-import { Mouth } from '../Mouth'
+import { Mouths } from '../Mouths'
 import { PinchTracker } from '../PinchTracker'
 import { FakeWebcam, OPEN, PINCHED, wait } from './FakeWebcam'
 
 /** Renders the real scene and physics, driven by a fake webcam. */
 export async function renderScene({ tuning }: { tuning?: Tuning } = {}) {
   const webcam = new FakeWebcam()
-  const mouth = new Mouth()
+  const mouths = new Mouths()
   const pinches = new PinchTracker()
   let scene: THREE.Scene | undefined
 
   const contents = (hands: boolean) => (
     <div style={{ width: 1200, height: 750 }}>
       <Canvas onCreated={(state) => void (scene = state.scene)}>
-        <FaceMesh tracker={webcam.tracker} mouth={mouth} showPoints showWireframe />
+        <FaceMesh tracker={webcam.tracker} mouths={mouths} showPoints showWireframe />
         {hands && <HandMesh tracker={webcam.tracker} pinches={pinches} showPoints showWireframe />}
         <Suspense fallback={null}>
           <GrabbableObjects
             tracker={webcam.tracker}
             pinches={pinches}
-            mouth={mouth}
+            mouths={mouths}
             detectObjects
             tuning={tuning}
           />
