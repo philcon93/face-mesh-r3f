@@ -10,6 +10,7 @@ export function App() {
   const { state, start, stop } = useTracker()
   const [showFace, setShowFace] = useState(true)
   const [showHands, setShowHands] = useState(true)
+  const [showObjects, setShowObjects] = useState(true)
   const [showPoints, setShowPoints] = useState(true)
   const [showWireframe, setShowWireframe] = useState(true)
   const [showWebcam, setShowWebcam] = useState(true)
@@ -29,7 +30,9 @@ export function App() {
         />
         {/* Unmounting a mesh also stops its detector running. */}
         {tracker && showFace && <FaceMesh tracker={tracker} {...display} />}
-        {tracker && showHands && <HandMesh tracker={tracker} {...display} />}
+        {tracker && showHands && (
+          <HandMesh tracker={tracker} showObjects={showObjects} {...display} />
+        )}
         <OrbitControls enableDamping />
       </Canvas>
 
@@ -38,11 +41,17 @@ export function App() {
           <div className="controls">
             <Toggle label="Face" checked={showFace} onChange={setShowFace} />
             <Toggle label="Hands" checked={showHands} onChange={setShowHands} />
+            {showHands && (
+              <Toggle label="Objects" checked={showObjects} onChange={setShowObjects} />
+            )}
             <Toggle label="Points" checked={showPoints} onChange={setShowPoints} />
             <Toggle label="Wireframe" checked={showWireframe} onChange={setShowWireframe} />
             <Toggle label="Webcam" checked={showWebcam} onChange={setShowWebcam} />
             <button onClick={stop}>Stop</button>
           </div>
+          {showHands && showObjects && (
+            <p className="hint">Pinch your thumb and index finger over an object to grab it.</p>
+          )}
           {showWebcam && <WebcamPreview source={tracker.video} />}
         </>
       ) : (

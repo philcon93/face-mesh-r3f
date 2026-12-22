@@ -15,6 +15,8 @@ interface Props extends DisplayOptions {
   video: HTMLVideoElement
   /** Returns one landmark list per detected object. */
   detect: (video: HTMLVideoElement, timestamp: number) => NormalizedLandmark[][]
+  /** Called after each detection with world-space positions, including when nothing is found. */
+  onDetect?: (positions: Float32Array, objectCount: number) => void
   landmarkCount: number
   maxObjects: number
   /** Landmark pairs joined by lines. Must be a stable reference. */
@@ -49,6 +51,7 @@ function writePositions(
 export function Landmarks({
   video,
   detect,
+  onDetect,
   landmarkCount,
   maxObjects,
   connections,
@@ -100,13 +103,13 @@ export function Landmarks({
     const objects = detect(video, performance.now())
     points.setDrawRange(0, objects.length * landmarkCount)
     lines.setDrawRange(0, objects.length * connections.length * 2)
-    if (objects.length === 0) return
 
     const aspect = video.videoWidth / video.videoHeight
     objects.forEach((landmarks, i) =>
       writePositions(landmarks, aspect, positions.array as Float32Array, i * landmarkCount),
     )
-    positions.needsUpdate = true
+    if (objects.length > 0) positions.needsUpdate = true
+    onDetect?.(positions.array as Float32Array, objects.length)
   })
 
   // Culling is off because the bounding spheres are never recomputed.
