@@ -1,5 +1,5 @@
 import { HandLandmarker } from '@mediapipe/tasks-vision'
-import { useState } from 'react'
+import { Suspense, useState } from 'react'
 import { GrabbableObjects } from './GrabbableObjects'
 import { type DisplayOptions, Landmarks } from './Landmarks'
 import { HAND_LANDMARKS, PinchTracker } from './PinchTracker'
@@ -32,7 +32,10 @@ export function HandMesh({ tracker, showObjects, ...display }: Props) {
         lineOpacity={0.9}
         {...display}
       />
-      {showObjects && <GrabbableObjects pinches={pinches} />}
+      {/* Suspends while the physics engine loads, without hiding the rest of the scene. */}
+      <Suspense fallback={null}>
+        {showObjects && <GrabbableObjects pinches={pinches} />}
+      </Suspense>
     </>
   )
 }

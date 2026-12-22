@@ -2,6 +2,7 @@ import { Grid, OrbitControls } from '@react-three/drei'
 import { Canvas } from '@react-three/fiber'
 import { useState } from 'react'
 import { FaceMesh } from './FaceMesh'
+import { FLOOR_Y } from './GrabbableObjects'
 import { HandMesh } from './HandMesh'
 import { useTracker } from './useTracker'
 import { WebcamPreview } from './WebcamPreview'
@@ -22,7 +23,7 @@ export function App() {
       <Canvas camera={{ position: [0, 0.5, 4.5], fov: 50 }}>
         <color attach="background" args={['#0b0d12']} />
         <Grid
-          position={[0, -2, 0]}
+          position={[0, FLOOR_Y, 0]}
           infiniteGrid
           cellColor="#1d2330"
           sectionColor="#2f3a52"
@@ -50,7 +51,7 @@ export function App() {
             <button onClick={stop}>Stop</button>
           </div>
           {showHands && showObjects && (
-            <p className="hint">Pinch your thumb and index finger over an object to grab it.</p>
+            <p className="hint">Pinch an object to pick it up. Let go mid-swing to throw it, and pinch again to catch it.</p>
           )}
           {showWebcam && <WebcamPreview source={tracker.video} />}
         </>

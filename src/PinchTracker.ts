@@ -14,13 +14,22 @@ const PINCH_END = 0.36
 const MAX_JUMP = 1.5
 /** Keep a hand alive through brief detection dropouts. */
 const LOST_AFTER_MS = 250
+/** Velocity is averaged over this window to smooth out tracking jitter. */
+const VELOCITY_WINDOW_MS = 100
 
 export interface Pinch {
   /** Midpoint between the thumb and index fingertips, in world space. */
   x: number
   y: number
+  /** Velocity in world units per second. */
+  vx: number
+  vy: number
   active: boolean
+  /** When the current pinch closed. */
+  activeSince: number
   lastSeen: number
+  /** Recent positions, oldest first. */
+  trail: { x: number; y: number; time: number }[]
 }
 
 type Observation = Pick<Pinch, 'x' | 'y'> & { ratio: number }
@@ -40,6 +49,24 @@ function observe(positions: Float32Array, hand: number): Observation {
   }
 }
 
+function move(hand: Pinch, { x, y, ratio }: Observation, now: number) {
+  hand.x = x
+  hand.y = y
+  hand.lastSeen = now
+
+  hand.trail.push({ x, y, time: now })
+  // Always keep the previous position, even if a dropout made it old.
+  while (hand.trail.length > 2 && now - hand.trail[0].time > VELOCITY_WINDOW_MS) hand.trail.shift()
+  const oldest = hand.trail[0]
+  const seconds = Math.max(now - oldest.time, 1) / 1000
+  hand.vx = (x - oldest.x) / seconds
+  hand.vy = (y - oldest.y) / seconds
+
+  const active = ratio < (hand.active ? PINCH_END : PINCH_START)
+  if (active && !hand.active) hand.activeSince = now
+  hand.active = active
+}
+
 /**
  * Turns per-frame hand landmarks into pinches that keep their identity.
  * The detector can reorder hands between frames, so each one is matched to the
@@ -47,8 +74,10 @@ function observe(positions: Float32Array, hand: number): Observation {
  */
 export class PinchTracker {
   hands: Pinch[] = []
+  lastUpdate = 0
 
   update(positions: Float32Array, handCount: number, now: number) {
+    this.lastUpdate = now
     const observations = Array.from({ length: handCount }, (_, i) => observe(positions, i))
 
     const pairs = this.hands
@@ -68,16 +97,22 @@ export class PinchTracker {
       if (matchedHands.has(hand) || matchedObservations.has(seen)) continue
       matchedHands.add(hand)
       matchedObservations.add(seen)
-      hand.x = seen.x
-      hand.y = seen.y
-      hand.active = seen.ratio < (hand.active ? PINCH_END : PINCH_START)
-      hand.lastSeen = now
+      move(hand, seen, now)
     }
 
     this.hands = this.hands.filter((hand) => now - hand.lastSeen < LOST_AFTER_MS)
     for (const seen of observations) {
       if (matchedObservations.has(seen)) continue
-      this.hands.push({ x: seen.x, y: seen.y, active: seen.ratio < PINCH_START, lastSeen: now })
+      this.hands.push({
+        x: seen.x,
+        y: seen.y,
+        vx: 0,
+        vy: 0,
+        active: seen.ratio < PINCH_START,
+        activeSince: now,
+        lastSeen: now,
+        trail: [{ x: seen.x, y: seen.y, time: now }],
+      })
     }
   }
 }

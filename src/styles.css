@@ -52,6 +52,7 @@ button:disabled {
   position: absolute;
   top: 1rem;
   left: 1rem;
+  max-width: calc(100% - min(240px, 35vw) - 4rem);
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -67,7 +68,7 @@ button:disabled {
 .preview {
   position: absolute;
   right: 1rem;
-  bottom: 1rem;
+  top: 1rem;
   width: min(240px, 35vw);
   border-radius: 8px;
   transform: scaleX(-1);
