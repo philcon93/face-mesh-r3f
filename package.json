@@ -14,7 +14,7 @@
     "test:watch": "node scripts/copy-wasm.mjs && vitest",
     "test:unit": "vitest run --project unit",
     "test:browser": "node scripts/copy-wasm.mjs && vitest run --project browser",
-    "test:repeat": "guardrails repeat",
+    "test:repeat": "guardrails repeat 5 test:browser",
     "check": "pnpm lint && pnpm typecheck && pnpm test && pnpm build",
     "screenshots": "guardrails screenshots",
     "prepare": "guardrails install-hooks"
