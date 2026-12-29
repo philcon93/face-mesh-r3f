@@ -31,6 +31,21 @@ function handLandmarks({ x, y, gap = OPEN }: FakeHand) {
   return points
 }
 
+/** Video element whose clock advances like a 30 fps webcam. */
+function fakeVideo(): HTMLVideoElement {
+  const video = document.createElement('video')
+  Object.defineProperties(video, {
+    readyState: { configurable: true, get: () => 4 },
+    videoWidth: { configurable: true, get: () => 1280 },
+    videoHeight: { configurable: true, get: () => 720 },
+    currentTime: {
+      configurable: true,
+      get: () => Math.floor(performance.now() / 33) / 30,
+    },
+  })
+  return video
+}
+
 /**
  * Stands in for the webcam and MediaPipe models. Tests set what the camera
  * "sees" in world coordinates, and the app reads it through a normal Tracker.
@@ -40,43 +55,58 @@ export class FakeWebcam {
   faces: { x: number; y: number; jawOpen: number }[] = []
   items: { label: string; x: number; y: number }[] = []
 
-  readonly tracker = {
-    video: {
-      readyState: 4,
-      videoWidth: 1280,
-      videoHeight: 720,
-      srcObject: null,
-      // A new frame 30 times a second, like a real webcam.
-      get currentTime() {
-        return Math.floor(performance.now() / 33) / 30
-      },
+  readonly tracker: Tracker = {
+    video: fakeVideo(),
+    hands: {
+      detectForVideo: () => ({
+        landmarks: this.hands.map(handLandmarks),
+        worldLandmarks: [],
+        handednesses: [],
+        handedness: [],
+      }),
+      setOptions: async () => {},
     },
-    hands: { detectForVideo: () => ({ landmarks: this.hands.map(handLandmarks) }) },
     face: {
       detectForVideo: () => ({
         faceLandmarks: this.faces.map(({ x, y }) =>
           Array.from({ length: 478 }, () => landmark(x, y)),
         ),
         faceBlendshapes: this.faces.map(({ jawOpen }) => ({
-          categories: [{ categoryName: 'jawOpen', score: jawOpen }],
+          categories: [
+            {
+              score: jawOpen,
+              index: 0,
+              categoryName: 'jawOpen',
+              displayName: 'jawOpen',
+            },
+          ],
+          headIndex: 0,
+          headName: '',
         })),
+        facialTransformationMatrixes: [],
       }),
+      setOptions: async () => {},
     },
     objects: {
       detectForVideo: () => ({
         detections: this.items.map(({ label, x, y }) => ({
-          categories: [{ categoryName: label, score: 0.8 }],
+          categories: [
+            { score: 0.8, index: 0, categoryName: label, displayName: label },
+          ],
           boundingBox: {
             originX: (0.5 - x / FRAME_WIDTH) * 1280 - 50,
             originY: (0.5 - y / 4) * 720 - 50,
             width: 100,
             height: 100,
+            angle: 0,
           },
+          keypoints: [],
         })),
       }),
     },
+    setPeople: async () => {},
     stop: () => {},
-  } as unknown as Tracker
+  }
 
   /**
    * Moves the first hand smoothly, since the tracker treats a big jump as a

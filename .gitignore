@@ -3,3 +3,5 @@ dist
 public/mediapipe/wasm
 .DS_Store
 package-lock.json
+screenshots/
+screenshots-out/

@@ -50,7 +50,10 @@ it('loads the models, responds to the controls, and releases the camera', async 
   await expect.element(hint, { timeout: 20_000 }).toBeVisible()
   await expect.element(screen.getByText('Controls')).toBeVisible()
 
-  await screen.getByText('objects', { exact: true }).click()
+  // Playwright's click waits for a quiet frame; the live scene never goes idle.
+  const objects = screen.getByText('objects', { exact: true }).element()
+  if (!(objects instanceof HTMLElement)) throw new Error('objects control is not an element')
+  objects.click()
   await expect.element(hint).not.toBeInTheDocument()
 
   await screen.getByRole('button', { name: 'Stop webcam' }).click()

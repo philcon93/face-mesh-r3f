@@ -14,9 +14,9 @@ export const MAX_HANDS = MAX_PEOPLE * 2
 
 export interface Tracker {
   video: HTMLVideoElement
-  face: FaceLandmarker
-  hands: HandLandmarker
-  objects: ObjectDetector
+  face: Pick<FaceLandmarker, 'detectForVideo' | 'setOptions'>
+  hands: Pick<HandLandmarker, 'detectForVideo' | 'setOptions'>
+  objects: Pick<ObjectDetector, 'detectForVideo'>
   /** Tracks fewer people, up to MAX_PEOPLE, to save work. */
   setPeople: (people: number) => Promise<void>
   stop: () => void
