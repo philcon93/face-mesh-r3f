@@ -4,7 +4,7 @@ import * as THREE from 'three'
 import { expect } from 'vitest'
 import { render } from 'vitest-browser-react'
 import { FaceMesh } from '../FaceMesh'
-import { GrabbableObjects, type Tuning } from '../GrabbableObjects'
+import { DEFAULT_TUNING, FLOOR_Y, GrabbableObjects, type Tuning } from '../GrabbableObjects'
 import { HandMesh } from '../HandMesh'
 import type { ModelName } from '../models'
 import { Mouths } from '../Mouths'
@@ -63,9 +63,13 @@ export async function renderScene({ tuning }: { tuning?: Tuning } = {}) {
     await expect.poll(() => get(model).held).toBe(true)
   }
 
-  // Let the starting objects load and settle on the floor.
+  // Let the starting objects load. With gravity they settle on the floor.
   await expect.poll(() => all('ball').length, { timeout: 10_000 }).toBe(1)
-  await wait(1500)
+  const gravity = tuning?.gravity ?? DEFAULT_TUNING.gravity
+  if (gravity > 0) {
+    await expect.poll(() => get('ball').y, { timeout: 5_000 }).toBeLessThan(FLOOR_Y + 0.6)
+    await expect.poll(() => get('ball').y).toBeGreaterThan(FLOOR_Y)
+  }
 
   return {
     webcam,

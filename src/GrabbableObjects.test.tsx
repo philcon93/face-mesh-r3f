@@ -1,7 +1,12 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
+import { cleanup } from 'vitest-browser-react'
 import { DEFAULT_TUNING, FLOOR_Y } from './GrabbableObjects'
 import { OPEN, PINCHED, wait } from './test/FakeWebcam'
 import { renderScene } from './test/renderScene'
+
+afterEach(async () => {
+  await cleanup()
+})
 
 const ON_FLOOR = FLOOR_Y + 0.6
 
@@ -20,10 +25,9 @@ describe('grabbing and throwing', () => {
     const { webcam, get, pickUp } = await renderScene()
     await pickUp('ball')
     await webcam.moveHand({ x: 1.8, y: 0.6 }, 500)
-    await wait(400)
-    expect(get('ball')).toMatchObject({ held: true })
-    expect(get('ball').x).toBeCloseTo(1.8, 1)
-    expect(get('ball').y).toBeCloseTo(0.6, 1)
+    await expect.poll(() => get('ball').held, { timeout: 3000 }).toBe(true)
+    await expect.poll(() => get('ball').x, { timeout: 3000 }).toBeCloseTo(1.8, 1)
+    await expect.poll(() => get('ball').y, { timeout: 3000 }).toBeCloseTo(0.6, 1)
 
     webcam.hands = [{ x: 1.8, y: 0.6, gap: OPEN }]
     await expect.poll(() => get('ball').y, { timeout: 3000 }).toBeLessThan(ON_FLOOR)
@@ -57,9 +61,8 @@ describe('grabbing and throwing', () => {
     await expect.poll(() => get('ball').y, { timeout: 2000, interval: 10 }).toBeGreaterThan(1.7)
     await expect.poll(() => get('ball').y, { timeout: 3000, interval: 10 }).toBeLessThan(1)
     webcam.hands = [{ x: get('ball').x, y: 0.6, gap: PINCHED }]
-    await wait(600)
-    expect(get('ball').held).toBe(true)
-    expect(get('ball').y).toBeCloseTo(0.6, 1)
+    await expect.poll(() => get('ball').held, { timeout: 3000 }).toBe(true)
+    await expect.poll(() => get('ball').y, { timeout: 3000 }).toBeCloseTo(0.6, 1)
   })
 
   it('lets an object fly on when a fast hand is lost', async () => {
@@ -70,8 +73,7 @@ describe('grabbing and throwing', () => {
     const lostAt = get('ball').y
     webcam.hands = []
     await expect.poll(() => get('ball').y, { interval: 10 }).toBeGreaterThan(lostAt + 0.4)
-    await wait(300)
-    expect(get('ball').held).toBe(false)
+    await expect.poll(() => get('ball').held, { timeout: 3000 }).toBe(false)
   })
 
   it('keeps hold through a brief tracking dropout', async () => {
@@ -82,9 +84,8 @@ describe('grabbing and throwing', () => {
     webcam.hands = []
     await wait(120)
     webcam.hands = hands
-    await wait(400)
-    expect(get('ball').held).toBe(true)
-    expect(get('ball').y).toBeCloseTo(0.4, 1)
+    await expect.poll(() => get('ball').held, { timeout: 3000 }).toBe(true)
+    await expect.poll(() => get('ball').y, { timeout: 3000 }).toBeCloseTo(0.4, 1)
   })
 
   it('holds an object in each hand', async () => {
@@ -125,7 +126,7 @@ describe('grabbing and throwing', () => {
   it('floats released objects when gravity is off', async () => {
     const { webcam, get, pickUp } = await renderScene({ tuning: { ...DEFAULT_TUNING, gravity: 0 } })
     await pickUp('ball')
-    await wait(300)
+    await expect.poll(() => get('ball').held, { timeout: 3000 }).toBe(true)
     const { y } = get('ball')
     webcam.hands[0].gap = OPEN
     await wait(1000)
@@ -155,7 +156,8 @@ describe('eating', () => {
     await expect.poll(() => all('ball')).toHaveLength(0)
     webcam.faces = []
     await expect.poll(() => all('ball'), { timeout: 5000 }).toHaveLength(1)
-    await wait(1500)
+    await expect.poll(() => get('ball').y, { timeout: 5_000 }).toBeLessThan(ON_FLOOR)
+    await expect.poll(() => get('ball').y).toBeGreaterThan(FLOOR_Y)
     await pickUp('ball')
     await pickUp('box')
   })
@@ -212,7 +214,8 @@ describe('two people', () => {
     const { webcam, get, pickUp } = await renderScene()
     await pickUp('ball')
     await webcam.moveHand({ x: 1, y: 0.9 }, 600)
-    await wait(300)
+    await expect.poll(() => get('ball').held, { timeout: 3000 }).toBe(true)
+    await expect.poll(() => get('ball').y, { timeout: 3000 }).toBeCloseTo(0.9, 1)
     const giver = { x: 1, y: 0.9 }
     const taker = { x: 0.7, y: 0.3 }
     webcam.hands = [{ ...giver, gap: PINCHED }, { ...taker, gap: OPEN }]
@@ -220,9 +223,8 @@ describe('two people', () => {
     webcam.hands = [{ ...giver, gap: OPEN }, { ...taker, gap: OPEN }]
     await expect.poll(() => get('ball').y, { interval: 5 }).toBeLessThan(0.75)
     webcam.hands = [{ ...giver, gap: OPEN }, { ...taker, gap: PINCHED }]
-    await wait(600)
-    expect(get('ball').held).toBe(true)
-    expect(get('ball').y).toBeCloseTo(taker.y, 1)
+    await expect.poll(() => get('ball').held, { timeout: 3000 }).toBe(true)
+    await expect.poll(() => get('ball').y, { timeout: 3000 }).toBeCloseTo(taker.y, 1)
   })
 })
 
