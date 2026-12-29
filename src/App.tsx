@@ -24,17 +24,26 @@ export function App() {
     onStop: stop,
   })
   const display = { showPoints: show.points, showWireframe: show.wireframe }
+  const narrow = useNarrowViewport()
 
   useEffect(() => {
     mouths.openScore = mouthOpenScore
   }, [mouths, mouthOpenScore])
 
   useEffect(() => {
+    const root = document.getElementById('root')
+    if (!root) return
+    if (tracker) root.setAttribute('data-face-mesh-ready', 'true')
+    else root.removeAttribute('data-face-mesh-ready')
+    return () => root.removeAttribute('data-face-mesh-ready')
+  }, [tracker])
+
+  useEffect(() => {
     void tracker?.setPeople(people)
   }, [tracker, people])
 
   return (
-    <>
+    <div className="app" data-face-mesh-ready={tracker ? 'true' : undefined}>
       <Canvas camera={{ position: [0, 0.5, 4.5], fov: 50 }}>
         <color attach="background" args={['#0b0d12']} />
         <Grid
@@ -65,7 +74,13 @@ export function App() {
 
       <Leva
         hidden={!tracker}
-        titleBar={{ title: 'Controls', filter: false }}
+        titleBar={{
+          title: 'Controls',
+          filter: false,
+          // Default top is 10px. On a phone the preview occupies the top-left, so
+          // shift the expanded panel below it. Desktop stays at the origin.
+          position: narrow ? { x: 0, y: 182 } : { x: 0, y: 0 },
+        }}
         theme={{ sizes: { rootWidth: '300px', controlWidth: '150px' } }}
       />
       {tracker ? (
@@ -88,6 +103,25 @@ export function App() {
           {state.status === 'error' && <p role="alert">{state.message}</p>}
         </div>
       )}
-    </>
+    </div>
   )
 }
+
+/** Phone layouts cannot fit the 300px Leva panel beside the webcam preview. */
+function useNarrowViewport() {
+  const [narrow, setNarrow] = useState(
+    () => typeof window !== 'undefined' && window.matchMedia(NARROW_VIEWPORT).matches,
+  )
+
+  useEffect(() => {
+    const query = window.matchMedia(NARROW_VIEWPORT)
+    const update = () => setNarrow(query.matches)
+    update()
+    query.addEventListener('change', update)
+    return () => query.removeEventListener('change', update)
+  }, [])
+
+  return narrow
+}
+
+const NARROW_VIEWPORT = '(max-width: 520px)'
