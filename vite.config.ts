@@ -1,6 +1,10 @@
 import react from '@vitejs/plugin-react'
 import { playwright } from '@vitest/browser-playwright'
+import { loadEnv } from 'vite'
 import { defineConfig } from 'vitest/config'
+
+// Optional: point at a local Chromium when Google Chrome isn't installed.
+const chromiumPath = loadEnv('test', '.', 'PLAYWRIGHT_').PLAYWRIGHT_CHROMIUM_PATH
 
 export default defineConfig({
   plugins: [react()],
@@ -28,7 +32,7 @@ export default defineConfig({
             screenshotFailures: false,
             viewport: { width: 1200, height: 750 },
             // Uses the installed Google Chrome, so there is no browser to download.
-            provider: playwright({ launchOptions: { channel: 'chrome' } }),
+            provider: playwright({ launchOptions: chromiumPath ? { executablePath: chromiumPath } : { channel: 'chrome' } }),
             instances: [{ browser: 'chromium' }],
           },
         },
