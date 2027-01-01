@@ -2,7 +2,7 @@ import { levaStore } from 'leva'
 import { expect } from 'vitest'
 import { render, type RenderResult } from 'vitest-browser-react'
 import { App } from '../App'
-import { DEFAULT_TUNING } from '../GrabbableObjects'
+import { DEFAULT_TUNING } from '../scene-settings'
 import { MAX_PEOPLE } from '../useTracker'
 
 export const PHONE_VIEWPORT = { width: 390, height: 844 }

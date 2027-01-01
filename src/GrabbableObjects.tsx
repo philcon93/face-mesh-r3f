@@ -12,8 +12,7 @@ import type { Mouths, Point } from './Mouths'
 import { ObjectSpawner } from './ObjectSpawner'
 import type { Pinch, PinchTracker } from './PinchTracker'
 import type { Tracker } from './useTracker'
-
-export const FLOOR_Y = -1.4
+import { DEFAULT_TUNING, FLOOR_Y, type Tuning } from './scene-settings'
 
 /** How close a pinch must be to an object's centre to grab it. */
 const GRAB_RADIUS = 0.6
@@ -39,17 +38,6 @@ const MAX_SPAWN_X = 2.7
 /** Higher follows the hand more tightly; lower hides more tracking jitter. */
 const FOLLOW_SPEED = 18
 const MAX_FOLLOW_SPEED = 25
-
-export interface Tuning {
-  /** Downward acceleration, in world units per second squared. */
-  gravity: number
-  /** Fast enough to throw above the view, slow enough to come back down promptly. */
-  maxThrowSpeed: number
-  /** Extra reach per unit of object speed, so moving objects can be caught. */
-  catchReach: number
-}
-
-export const DEFAULT_TUNING: Tuning = { gravity: 9.81, maxThrowSpeed: 9, catchReach: 0.06 }
 
 interface Item {
   id: number

@@ -1,18 +1,25 @@
 import { Grid, OrbitControls } from '@react-three/drei'
 import { Canvas } from '@react-three/fiber'
 import { Leva } from 'leva'
-import { Suspense, useEffect, useState } from 'react'
-import { FaceMesh } from './FaceMesh'
-import { FLOOR_Y, GrabbableObjects } from './GrabbableObjects'
-import { HandMesh } from './HandMesh'
+import { lazy, Suspense, useEffect, useState } from 'react'
+import { FLOOR_Y } from './scene-settings'
 import { Mouths } from './Mouths'
 import { PinchTracker } from './PinchTracker'
 import { useAppControls } from './useAppControls'
 import { useTracker } from './useTracker'
 import { WebcamPreview } from './WebcamPreview'
 
+// These modules are only needed after the user chooses Start webcam.
+const loadFaceMesh = () => import('./FaceMesh')
+const loadHandMesh = () => import('./HandMesh')
+const loadObjects = () => import('./GrabbableObjects')
+const FaceMesh = lazy(async () => ({ default: (await loadFaceMesh()).FaceMesh }))
+const HandMesh = lazy(async () => ({ default: (await loadHandMesh()).HandMesh }))
+const GrabbableObjects = lazy(async () => ({ default: (await loadObjects()).GrabbableObjects }))
+const prepareScene = () => Promise.all([loadFaceMesh(), loadHandMesh(), loadObjects()])
+
 export function App() {
-  const { state, start, stop } = useTracker()
+  const { state, start, stop } = useTracker(prepareScene)
   // Written by the face and hand trackers, read by the objects.
   const [mouths] = useState(() => new Mouths())
   const [pinches] = useState(() => new PinchTracker())
@@ -54,8 +61,10 @@ export function App() {
           fadeDistance={25}
         />
         {/* Unmounting a mesh also stops its detector running. */}
-        {tracker && show.face && <FaceMesh tracker={tracker} mouths={mouths} {...display} />}
-        {tracker && show.hands && <HandMesh tracker={tracker} pinches={pinches} {...display} />}
+        <Suspense fallback={null}>
+          {tracker && show.face && <FaceMesh tracker={tracker} mouths={mouths} {...display} />}
+          {tracker && show.hands && <HandMesh tracker={tracker} pinches={pinches} {...display} />}
+        </Suspense>
         {/* Suspends while the physics engine loads, without hiding the rest of the scene. */}
         <Suspense fallback={null}>
           {tracker && show.objects && (
