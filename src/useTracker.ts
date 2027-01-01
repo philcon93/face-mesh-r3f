@@ -35,12 +35,18 @@ async function openWebcam() {
     video: { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: 'user' },
     audio: false,
   })
-  const video = document.createElement('video')
-  video.muted = true
-  video.playsInline = true
-  video.srcObject = stream
-  await video.play()
-  return { video, stream }
+  try {
+    const video = document.createElement('video')
+    video.muted = true
+    video.playsInline = true
+    video.srcObject = stream
+    await video.play()
+    return { video, stream }
+  } catch (error) {
+    // The tracker owns the stream only after playback succeeds.
+    stream.getTracks().forEach((track) => track.stop())
+    throw error
+  }
 }
 
 const modelOptions = (file: string) => ({

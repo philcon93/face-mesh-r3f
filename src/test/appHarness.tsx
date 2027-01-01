@@ -13,9 +13,16 @@ export function fakeCamera() {
   canvas.width = 640
   canvas.height = 360
   const context = canvas.getContext('2d')!
-  const timer = setInterval(() => context.fillRect(0, 0, 640, 360), 33)
   const stream = canvas.captureStream(30)
-  stream.getTracks()[0].addEventListener('ended', () => clearInterval(timer))
+  const track = stream.getTracks()[0]
+  const timer = setInterval(() => {
+    // Calling MediaStreamTrack.stop() does not dispatch an ended event.
+    if (track.readyState === 'ended') {
+      clearInterval(timer)
+      return
+    }
+    context.fillRect(0, 0, 640, 360)
+  }, 33)
   return stream
 }
 

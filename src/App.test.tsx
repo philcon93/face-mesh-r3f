@@ -2,7 +2,7 @@ import { levaStore } from 'leva'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { cleanup, render } from 'vitest-browser-react'
 import { App } from './App'
-import { clickOnce, mountStartedApp, resetLevaControls } from './test/appHarness'
+import { clickOnce, fakeCamera, mountStartedApp, resetLevaControls } from './test/appHarness'
 import './styles.css'
 
 // These tests load the real MediaPipe models, with a blank canvas as the webcam.
@@ -32,6 +32,36 @@ it('explains a denied camera and allows a retry', async () => {
   await start.click()
   await expect.element(screen.getByRole('alert')).toHaveTextContent('Permission denied')
   await expect.element(start).toBeEnabled()
+})
+
+it('releases the synthetic camera if video playback fails after permission', async () => {
+  const stream = fakeCamera()
+  vi.spyOn(navigator.mediaDevices, 'getUserMedia').mockResolvedValue(stream)
+  vi.spyOn(HTMLMediaElement.prototype, 'play').mockRejectedValue(new Error('Video cannot play'))
+  try {
+    const screen = await render(<App />)
+    const start = screen.getByRole('button', { name: 'Start webcam' })
+    await start.click()
+    await expect.element(screen.getByRole('alert')).toHaveTextContent('Video cannot play')
+    await expect.element(start).toBeEnabled()
+    expect(stream.getTracks()[0].readyState).toBe('ended')
+  } finally {
+    stream.getTracks().forEach((track) => track.stop())
+  }
+})
+
+it('clears the synthetic camera frame timer after an explicit track stop', async () => {
+  const intervals = vi.spyOn(window, 'setInterval')
+  const cleared = vi.spyOn(window, 'clearInterval')
+  const stream = fakeCamera()
+  const timer = intervals.mock.results.at(-1)?.value
+  expect(timer).toBeDefined()
+  try {
+    stream.getTracks()[0].stop()
+    await expect.poll(() => cleared.mock.calls.some(([id]) => id === timer)).toBe(true)
+  } finally {
+    if (timer !== undefined) clearInterval(timer)
+  }
 })
 
 it('loads the models and marks the scene ready', async () => {
