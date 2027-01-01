@@ -1,9 +1,4 @@
-import {
-  FaceLandmarker,
-  FilesetResolver,
-  HandLandmarker,
-  ObjectDetector,
-} from '@mediapipe/tasks-vision'
+import type { FaceLandmarker, HandLandmarker, ObjectDetector } from '@mediapipe/tasks-vision'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { DETECTABLE } from './models'
 
@@ -57,13 +52,25 @@ const modelOptions = (file: string) => ({
   runningMode: 'VIDEO' as const,
 })
 
-async function createTracker(): Promise<Tracker> {
+async function createTracker(prepareScene: () => Promise<unknown>): Promise<Tracker> {
   const cleanups: (() => void)[] = []
   const stop = () => cleanups.forEach((cleanup) => cleanup())
   try {
+    // While the user responds to the camera prompt, load the code. Keep a settled
+    // result so an import rejection cannot go unhandled while permission is pending.
+    const preparation = Promise.all([
+      import('@mediapipe/tasks-vision'),
+      Promise.resolve().then(prepareScene),
+    ]).then(
+      ([vision]) => ({ ok: true as const, vision }),
+      (error: unknown) => ({ ok: false as const, error }),
+    )
     const { video, stream } = await openWebcam()
     cleanups.push(() => stream.getTracks().forEach((track) => track.stop()))
 
+    const prepared = await preparation
+    if (!prepared.ok) throw prepared.error
+    const { FaceLandmarker, FilesetResolver, HandLandmarker, ObjectDetector } = prepared.vision
     const fileset = await FilesetResolver.forVisionTasks(
       `${import.meta.env.BASE_URL}mediapipe/wasm`,
     )
@@ -99,7 +106,7 @@ async function createTracker(): Promise<Tracker> {
   }
 }
 
-export function useTracker() {
+export function useTracker(prepareScene: () => Promise<unknown>) {
   const [state, setState] = useState<State>({ status: 'idle' })
   const mounted = useRef(false)
   const active = useRef<Tracker | null>(null)
@@ -116,7 +123,7 @@ export function useTracker() {
   const start = useCallback(async () => {
     setState({ status: 'loading' })
     try {
-      const tracker = await createTracker()
+      const tracker = await createTracker(prepareScene)
       if (!mounted.current) {
         tracker.stop()
         return
@@ -129,7 +136,7 @@ export function useTracker() {
         message: error instanceof Error ? error.message : String(error),
       })
     }
-  }, [])
+  }, [prepareScene])
 
   const stop = useCallback(() => {
     // Unmount the scene before closing the landmarkers it reads from.

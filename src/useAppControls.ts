@@ -1,5 +1,5 @@
 import { button, useControls } from 'leva'
-import { DEFAULT_TUNING } from './GrabbableObjects'
+import { DEFAULT_TUNING } from './scene-settings'
 import { MAX_PEOPLE } from './useTracker'
 
 interface Actions {

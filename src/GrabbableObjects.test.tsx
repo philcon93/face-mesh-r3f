@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { cleanup } from 'vitest-browser-react'
-import { DEFAULT_TUNING, FLOOR_Y } from './GrabbableObjects'
+import { DEFAULT_TUNING, FLOOR_Y } from './scene-settings'
 import { OPEN, PINCHED, wait } from './test/FakeWebcam'
 import { renderScene } from './test/renderScene'
 
