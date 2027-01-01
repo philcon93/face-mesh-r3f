@@ -1,4 +1,5 @@
 import { levaStore } from 'leva'
+import { LineSegments, Points, Scene } from 'three'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { cleanup, render } from 'vitest-browser-react'
 import { App } from './App'
@@ -64,25 +65,6 @@ it('clears the synthetic camera frame timer after an explicit track stop', async
   }
 })
 
-it('loads the models and marks the scene ready', async () => {
-  const getUserMedia = vi.spyOn(navigator.mediaDevices, 'getUserMedia')
-  const { screen } = await mountStartedApp(getUserMedia)
-  await expect.element(screen.getByText(/Pinch to grab/)).toBeVisible()
-  await expect.element(screen.getByText('Controls')).toBeVisible()
-})
-
-it('sets data-face-mesh-ready after the models load', async () => {
-  // BUG: TEST_PLAN-guardrails.md requires data-face-mesh-ready="true" on #root or a
-  // wrapper after state.status === 'ready', and clearing it on stop/unmount.
-  // App.tsx never sets that attribute. After the hint appears, the query is still null.
-  const getUserMedia = vi.spyOn(navigator.mediaDevices, 'getUserMedia')
-  await mountStartedApp(getUserMedia)
-  expect(
-    document.querySelector('[data-face-mesh-ready="true"]'),
-    'BUG: missing data-face-mesh-ready="true" after models loaded',
-  ).toBeTruthy()
-})
-
 it('hides the hint when objects is toggled off', async () => {
   const getUserMedia = vi.spyOn(navigator.mediaDevices, 'getUserMedia')
   const { screen } = await mountStartedApp(getUserMedia)
@@ -93,34 +75,69 @@ it('hides the hint when objects is toggled off', async () => {
   expect(levaStore.get('Show.objects')).toBe(false)
 })
 
-it('releases the camera when Stop webcam is clicked', async () => {
+it('marks the scene ready and releases the camera on Stop webcam', async () => {
   const getUserMedia = vi.spyOn(navigator.mediaDevices, 'getUserMedia')
   const { screen, stream } = await mountStartedApp(getUserMedia)
+  await expect.element(screen.getByText(/Pinch to grab/)).toBeVisible()
+  await expect.element(screen.getByText('Controls')).toBeVisible()
+  expect(document.querySelector('[data-face-mesh-ready="true"]')).toBeTruthy()
   clickOnce(screen.getByRole('button', { name: 'Stop webcam' }).element())
   await expect.element(screen.getByRole('button', { name: 'Start webcam' })).toBeVisible()
   await expect.poll(() => stream.getTracks()[0].readyState).toBe('ended')
+  await expect.poll(() => document.querySelector('[data-face-mesh-ready="true"]')).toBeNull()
 })
 
-it('fires Reset objects and the other Show toggles once each', async () => {
+it('resets the objects and applies Show controls to the scene', async () => {
+  // Observe the public Three.js scene graph without changing render behavior.
+  const sceneAdds = vi.spyOn(Scene.prototype, 'add')
   const getUserMedia = vi.spyOn(navigator.mediaDevices, 'getUserMedia')
   const { screen } = await mountStartedApp(getUserMedia)
+  const sceneWithBall = () =>
+    sceneAdds.mock.contexts.find(
+      (scene): scene is Scene => scene instanceof Scene && Boolean(scene.getObjectByName('ball')),
+    )
+  await expect.poll(sceneWithBall, { timeout: 10_000 }).toBeTruthy()
+  const scene = sceneWithBall()!
+  const startingNames = ['box', 'gem', 'ball', 'ring']
+  const originalObjects = startingNames.map((name) => scene.getObjectByName(name))
+  expect(originalObjects.every(Boolean)).toBe(true)
 
   clickOnce(screen.getByText('Reset objects', { exact: true }).element())
+  await expect.poll(
+    () => startingNames.every((name, index) => {
+      const object = scene.getObjectByName(name)
+      return Boolean(object && object !== originalObjects[index])
+    }),
+    { timeout: 10_000 },
+  ).toBe(true)
   await expect.element(screen.getByText(/Pinch to grab/)).toBeVisible()
 
   clickOnce(screen.getByText('webcam', { exact: true }).element())
   await expect.poll(() => document.querySelector('.preview')).toBeNull()
   expect(levaStore.get('Show.webcam')).toBe(false)
 
-  clickOnce(screen.getByText('face', { exact: true }).element())
-  expect(levaStore.get('Show.face')).toBe(false)
-
-  clickOnce(screen.getByText('hands', { exact: true }).element())
-  expect(levaStore.get('Show.hands')).toBe(false)
+  const points = () => scene.children.filter((child) => child instanceof Points)
+  const lines = () => scene.children.filter((child) => child instanceof LineSegments)
+  await expect.poll(() => points().length).toBe(2)
+  await expect.poll(() => lines().length).toBe(2)
+  expect(points().every((child) => child.visible)).toBe(true)
+  expect(lines().every((child) => child.visible)).toBe(true)
 
   clickOnce(screen.getByText('points', { exact: true }).element())
+  await expect.poll(() => points().length === 2 && points().every((child) => !child.visible)).toBe(true)
   expect(levaStore.get('Show.points')).toBe(false)
 
   clickOnce(screen.getByText('wireframe', { exact: true }).element())
+  await expect.poll(() => lines().length === 2 && lines().every((child) => !child.visible)).toBe(true)
   expect(levaStore.get('Show.wireframe')).toBe(false)
+
+  clickOnce(screen.getByText('face', { exact: true }).element())
+  await expect.poll(() => points().length).toBe(1)
+  await expect.poll(() => lines().length).toBe(1)
+  expect(levaStore.get('Show.face')).toBe(false)
+
+  clickOnce(screen.getByText('hands', { exact: true }).element())
+  await expect.poll(() => points().length).toBe(0)
+  await expect.poll(() => lines().length).toBe(0)
+  expect(levaStore.get('Show.hands')).toBe(false)
 })

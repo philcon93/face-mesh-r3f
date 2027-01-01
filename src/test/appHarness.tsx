@@ -1,6 +1,6 @@
 import { levaStore } from 'leva'
 import { expect } from 'vitest'
-import { render, type RenderResult } from 'vitest-browser-react'
+import { render } from 'vitest-browser-react'
 import { App } from '../App'
 import { DEFAULT_TUNING } from '../scene-settings'
 import { MAX_PEOPLE } from '../useTracker'
@@ -67,8 +67,7 @@ export async function mountStartedApp(getUserMedia: {
   const screen = await render(<App />)
   clickOnce(screen.getByRole('button', { name: 'Start webcam' }).element())
   await expect.element(screen.getByText(/Pinch to grab/), { timeout: 20_000 }).toBeVisible()
-  // The plan also asks for data-face-mesh-ready. App.tsx never sets that flag, so the
-  // hint remains the working ready signal. See the dedicated BUG test in App.test.tsx.
+  await expect.poll(() => document.querySelector('[data-face-mesh-ready="true"]')).toBeTruthy()
   return { screen, stream }
 }
 
@@ -103,5 +102,3 @@ export function levaPanel(): HTMLElement {
   if (!panel) throw new Error('Leva panel root was not found')
   return panel
 }
-
-export type StartedApp = { screen: RenderResult; stream: MediaStream }
